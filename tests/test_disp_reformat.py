@@ -242,12 +242,10 @@ class TestGetNetcdfEncoding:
         """Each variable must get its own encoding dict."""
         from opera_utils.disp._utils import _get_netcdf_encoding
 
-        ds = xr.Dataset(
-            {
-                "var3d": (["time", "y", "x"], np.zeros((5, 100, 100))),
-                "var2d": (["y", "x"], np.zeros((100, 100))),
-            }
-        )
+        ds = xr.Dataset({
+            "var3d": (["time", "y", "x"], np.zeros((5, 100, 100))),
+            "var2d": (["y", "x"], np.zeros((100, 100))),
+        })
         chunks = (5, 50, 50)
         encoding = _get_netcdf_encoding(ds, chunks)
 
@@ -259,12 +257,10 @@ class TestGetNetcdfEncoding:
         """2D vars get 2-tuple chunks, 3D vars get 3-tuple chunks."""
         from opera_utils.disp._utils import _get_netcdf_encoding
 
-        ds = xr.Dataset(
-            {
-                "var3d": (["time", "y", "x"], np.zeros((5, 100, 100))),
-                "var2d": (["y", "x"], np.zeros((100, 100))),
-            }
-        )
+        ds = xr.Dataset({
+            "var3d": (["time", "y", "x"], np.zeros((5, 100, 100))),
+            "var2d": (["y", "x"], np.zeros((100, 100))),
+        })
         chunks = (5, 50, 50)
         encoding = _get_netcdf_encoding(ds, chunks)
 
@@ -275,12 +271,10 @@ class TestGetNetcdfEncoding:
         """Chunksizes must not exceed dimension sizes."""
         from opera_utils.disp._utils import _get_netcdf_encoding
 
-        ds = xr.Dataset(
-            {
-                "small_3d": (["time", "y", "x"], np.zeros((2, 10, 15))),
-                "small_2d": (["y", "x"], np.zeros((10, 15))),
-            }
-        )
+        ds = xr.Dataset({
+            "small_3d": (["time", "y", "x"], np.zeros((2, 10, 15))),
+            "small_2d": (["y", "x"], np.zeros((10, 15))),
+        })
         # Request chunks larger than the data
         chunks = (100, 100, 100)
         encoding = _get_netcdf_encoding(ds, chunks)

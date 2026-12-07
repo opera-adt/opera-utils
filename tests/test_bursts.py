@@ -92,12 +92,10 @@ def test_group_by_burst_non_opera():
         group_by_burst(["20200101.slc", "20200202.slc"])
     with pytest.raises(ValueError, match="Could not parse burst id"):
         # A combination should still error
-        group_by_burst(
-            [
-                "20200101.slc",
-                Path("t087_185679_iw1/20180210/t087_185679_iw1_20180210_VV.h5"),
-            ]
-        )
+        group_by_burst([
+            "20200101.slc",
+            Path("t087_185679_iw1/20180210/t087_185679_iw1_20180210_VV.h5"),
+        ])
 
 
 def test_filter_by_burst_id():

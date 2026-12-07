@@ -98,13 +98,11 @@ class TestGetBorder:
 
 class TestGetNetcdfEncoding:
     def _make_ds(self):
-        return xr.Dataset(
-            {
-                "delay": (("time", "y", "x"), np.zeros((2, 10, 20), dtype="float32")),
-                "mask2d": (("y", "x"), np.zeros((10, 20), dtype="float32")),
-                "scalar": ((), np.float32(1.0)),
-            }
-        )
+        return xr.Dataset({
+            "delay": (("time", "y", "x"), np.zeros((2, 10, 20), dtype="float32")),
+            "mask2d": (("y", "x"), np.zeros((10, 20), dtype="float32")),
+            "scalar": ((), np.float32(1.0)),
+        })
 
     def test_caps_chunksizes_and_sets_compression(self):
         ds = self._make_ds()

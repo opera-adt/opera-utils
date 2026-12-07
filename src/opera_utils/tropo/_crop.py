@@ -99,14 +99,12 @@ def _process_one_datetime(
         td_interp["total_delay"] = da_total_delay
 
     # Keep only total_delay and coord variables for output
-    output_ds = xr.Dataset(
-        {
-            "total_delay": td_interp.total_delay,
-            "latitude": td_interp.latitude,
-            "longitude": td_interp.longitude,
-            "height": td_interp.height,
-        }
-    )
+    output_ds = xr.Dataset({
+        "total_delay": td_interp.total_delay,
+        "latitude": td_interp.latitude,
+        "longitude": td_interp.longitude,
+        "height": td_interp.height,
+    })
     output_ds.to_netcdf(output_file, engine="h5netcdf")
     return (dt, "ok")
 
