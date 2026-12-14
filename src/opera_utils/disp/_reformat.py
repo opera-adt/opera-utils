@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import rioxarray as rxr  # noqa: F401
+import rioxarray as rxr  # ruff: ignore[unused-import]
 import tyro
 import xarray as xr
 from affine import Affine
@@ -213,13 +213,11 @@ def reformat_stack(
         for ds in QUALITY_DATASETS
         if ds != "water_mask" and str(ds) not in drop_vars
     ]
-    ds_remaining = ds[remaining_dsets].chunk(
-        {
-            "time": out_shard_dict["time"],
-            "y": process_chunk_dict["y"],
-            "x": process_chunk_dict["x"],
-        }
-    )
+    ds_remaining = ds[remaining_dsets].chunk({
+        "time": out_shard_dict["time"],
+        "y": process_chunk_dict["y"],
+        "x": process_chunk_dict["x"],
+    })
     # TODO: make this configurable: currently we take every 15th coherence since, during
     # historical processing, the coherences are the same per ministack
     da_temp_coh = ds.temporal_coherence[::15]
