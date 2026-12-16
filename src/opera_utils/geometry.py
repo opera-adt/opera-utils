@@ -203,9 +203,10 @@ def _make_3band_los(output_path: Path):
         vrt_path = output_path / f"{name}.vrt"
         gdal.BuildVRT(str(vrt_path), [str(combined_los_path)], bandList=[band])
 
-    return [combined_los_path] + [
-        output_path / f"{name}.vrt" for name in ["los_east", "los_north", "los_up"]
-    ]
+    return (
+        [combined_los_path]
+        + [output_path / f"{name}.vrt" for name in ["los_east", "los_north", "los_up"]]
+    )
 
 
 def stitch_geometry_layers(

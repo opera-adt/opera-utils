@@ -214,7 +214,7 @@ def _burst_id_mapping_from_files(
 
 
 def generate_burst_subset_options(
-    B: np.ndarray,  # noqa: N803
+    B: np.ndarray,  # ruff: ignore[non-lowercase-parameter-name]
     burst_ids: Sequence[str],
     dates: Sequence[datetime],
 ) -> list[BurstSubsetOption]:
