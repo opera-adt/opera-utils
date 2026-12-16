@@ -319,8 +319,22 @@ def get_orbit_arrays(
 
     """
     # Parse the filename to figure out if this is S1 vs NISAR
-    parsed = parse_filename(h5file)
-    project = str(parsed.get("project", ""))
+    try:
+        parsed = parse_filename(h5file)
+        project = str(parsed.get("project", ""))
+    except CslcParseError:
+        # Non-standard names (e.g. dolphin's `compressed_<ref>_<start>_<end>.h5`):
+        # fall back to checking the file contents for a NISAR GSLC orbit group,
+        # then for a Sentinel-1 CSLC orbit group.
+        with h5py.File(h5file) as hf:
+            is_nisar = "/science/LSAR/GSLC/metadata/orbit" in hf
+            is_s1 = "/metadata/orbit" in hf
+        if is_nisar:
+            project = "NISAR"
+        elif is_s1:
+            project = "OPERA"
+        else:
+            raise
     if project.lower().startswith("nisar"):
         return get_nisar_orbit(h5file)
     else:
