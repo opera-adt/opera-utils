@@ -26,13 +26,11 @@ def dates():
 
 @pytest.fixture
 def B():
-    return np.array(
-        [
-            [0, 1, 1, 1, 1],  # first burst ID
-            [0, 1, 1, 1, 1],  # second burst ID
-            [1, 0, 0, 1, 1],  # third burst ID
-        ]
-    ).astype(bool)
+    return np.array([
+        [0, 1, 1, 1, 1],  # first burst ID
+        [0, 1, 1, 1, 1],  # second burst ID
+        [1, 0, 0, 1, 1],  # third burst ID
+    ]).astype(bool)
 
 
 @pytest.fixture
