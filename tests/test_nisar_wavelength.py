@@ -93,12 +93,10 @@ class TestSubdatasetPathResolution:
     def test_reads_from_subdataset_group_not_first_match(self, make_gslc):
         # Both groups exist; the wavelength must come from the group containing
         # the subdataset, not from whichever frequency group appears first
-        h5path = make_gslc(
-            {
-                f"{LSAR_GRIDS}/frequencyA": FREQ_A,
-                f"{LSAR_GRIDS}/frequencyB": FREQ_B,
-            }
-        )
+        h5path = make_gslc({
+            f"{LSAR_GRIDS}/frequencyA": FREQ_A,
+            f"{LSAR_GRIDS}/frequencyB": FREQ_B,
+        })
         wavelength = get_nisar_wavelength(h5path, f"{LSAR_GRIDS}/frequencyB/HH")
         assert wavelength == pytest.approx(SPEED_OF_LIGHT / FREQ_B)
 

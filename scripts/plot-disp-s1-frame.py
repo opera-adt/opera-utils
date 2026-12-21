@@ -105,7 +105,7 @@ def map_background(
 def plot_frames_on_background(
     frame_ids: Sequence[int],
     /,
-    output: Optional[Path] = None,
+    output: Path | None = None,
     use_satellite: bool = True,
     pad_degrees: float = 1.5,
     zoom_level: int = 8,
