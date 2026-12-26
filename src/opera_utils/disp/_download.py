@@ -48,6 +48,11 @@ def process_file(
     Path
         Path to the downloaded and subsetted product
 
+    Notes
+    -----
+    HTTPS downloads use a temporary directory for the full product until
+    subsetting finishes. Local files and S3 objects are read directly.
+
     """
     outname = f"{output_dir}/{Path(url).name}"
     outpath = Path(outname)
@@ -63,8 +68,9 @@ def process_file(
         with open_file(url) as in_f:
             _extract_subset(in_f, outpath=outpath, rows=rows, cols=cols)
     else:
-        with tempfile.NamedTemporaryFile(suffix=".nc") as tf:
-            temp_path = Path(tf.name)
+        # Windows locks an open NamedTemporaryFile against reopening by path.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            temp_path = Path(tmpdir) / "product.nc"
             # HTTPS seems to run much more slowly
             if session is None:
                 session = requests.Session()
@@ -72,8 +78,7 @@ def process_file(
                 session.auth = (username, password)
             response = session.get(url)
             response.raise_for_status()
-            with open(temp_path, "wb") as out_f:
-                out_f.write(response.content)
+            temp_path.write_bytes(response.content)
             _extract_subset(temp_path, outpath=outpath, rows=rows, cols=cols)
 
         logger.debug(f"Done: {outname}")
@@ -90,25 +95,18 @@ def _extract_subset(
     X0, X1 = (cols.start, cols.stop) if cols is not None else (None, None)  # type: ignore[union-attr]
     Y0, Y1 = (rows.start, rows.stop) if rows is not None else (None, None)  # type: ignore[union-attr]
 
-    # Open and slice root data
-    ds = xr.open_dataset(input_obj, engine="h5netcdf")
-    subset = ds.isel(y=slice(Y0, Y1), x=slice(X0, X1))
-    subset.to_netcdf(
-        outpath,
-        engine="h5netcdf",
-        encoding=_get_netcdf_encoding(subset, chunks=chunks),
-    )
+    # Release each group's handle before temporary file cleanup, even on error.
+    for group in (None, "corrections"):
+        with xr.open_dataset(input_obj, engine="h5netcdf", group=group) as ds:
+            subset = ds.isel(y=slice(Y0, Y1), x=slice(X0, X1))
+            subset.to_netcdf(
+                outpath,
+                mode="w" if group is None else "a",
+                engine="h5netcdf",
+                group=group,
+                encoding=_get_netcdf_encoding(subset, chunks=chunks),
+            )
 
-    # Also subset and add /corrections data
-    ds_corr = xr.open_dataset(input_obj, engine="h5netcdf", group="corrections")
-    corr_subset = ds_corr.isel(y=slice(Y0, Y1), x=slice(X0, X1))
-    corr_subset.to_netcdf(
-        outpath,
-        mode="a",
-        engine="h5netcdf",
-        group="corrections",
-        encoding=_get_netcdf_encoding(corr_subset, chunks=chunks),
-    )
     # Add the top-level /identification and /metadata too
     for group in "metadata", "identification":
         # Note: we can't use xarray here, due to the np.bytes_ datasets:
