@@ -57,6 +57,7 @@ UINT16_MAX: Final = 65535
 NODATA_VALUES = {
     "shp_counts": 0,
     "persistent_scatterer_mask": 255,
+    "recommended_mask": 255,
 }
 QUALITY_DATASETS = [str(q) for q in QualityDataset if "water" not in str(q)]
 
@@ -453,17 +454,18 @@ def extract_quality_layers(
     if all(Path(f).exists() for f in writer.files):
         return
     if save_mean:
-        # For harmonic mean, we need to accumulate the reciprocals
-        if mean_type == "harmonic":
-            # Start with zeros, will replace with sum of reciprocals
-            reciprocal_sum = np.zeros(reader[0].shape, dtype=np.float32)
-            valid_count = np.zeros(reader[0].shape, dtype=np.int32)
-        else:  # arithmetic mean
-            cumulative = np.zeros(reader[0].shape, dtype=reader[0].dtype)
+        is_mask = dataset in ("persistent_scatterer_mask", "recommended_mask")
+        if mean_type == "harmonic" or is_mask:
+            # Use floating point even for byte masks to avoid overflow.
+            cumulative = np.zeros(reader[0].shape, dtype=np.float32)
+            valid_count = np.zeros(cumulative.shape, dtype=np.int32)
+        else:
+            cumulative = np.zeros_like(reader[0])
 
         writer_average = GeotiffStackWriter(
             files=[output_dir / f"average_{dataset}.tif"],
-            profile=profile,
+            # The mean uses NaN without changing the per-date nodata value.
+            profile=profile.copy(),
             subsample=subsample,
         )
 
@@ -474,27 +476,32 @@ def extract_quality_layers(
         writer[idx] = cur_data
 
         if save_mean:
-            if mean_type == "harmonic":
-                # Handle zeros or negative values to avoid division problems
-                valid_mask = cur_data > 0
-                reciprocal_sum[valid_mask] += 1.0 / cur_data[valid_mask]
-                valid_count[valid_mask] += 1
-            else:  # arithmetic mean
+            if is_mask or mean_type == "harmonic":
+                valid = cur_data != writer.nodata if is_mask else cur_data > 0
+                valid_count[valid] += 1
+                if mean_type == "harmonic":
+                    # A valid mask zero gives an infinite reciprocal and a zero mean.
+                    with np.errstate(divide="ignore"):
+                        cumulative[valid] += 1.0 / cur_data[valid]
+                else:
+                    cumulative[valid] += cur_data[valid]
+            else:
                 cumulative += cur_data
     if make_overviews:
         writer.make_overviews()
 
     if save_mean:
-        if mean_type == "harmonic":
-            # Avoid division by zero by masking where valid_count is 0
+        if is_mask or mean_type == "harmonic":
             mask = valid_count > 0
             with np.errstate(divide="ignore", invalid="ignore"):
-                average = valid_count / reciprocal_sum
-        else:  # arithmetic mean
+                if mean_type == "harmonic":
+                    average = valid_count / cumulative
+                else:
+                    average = cumulative / valid_count
+        else:
             mask = cumulative > 0
             average = cumulative / len(products.filenames)
 
-        # Set invalid areas to NaN and write
         writer_average[0] = np.where(mask, average, np.nan)
 
 
