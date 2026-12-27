@@ -9,6 +9,7 @@ from collections.abc import Callable, Sequence
 from functools import reduce
 from pathlib import Path
 
+import dask.array as da
 import numpy as np
 import pandas as pd
 import rioxarray as rxr  # noqa: F401
@@ -59,6 +60,7 @@ def reformat_stack(
     reference_coherence_threshold: float = 0.7,
     process_chunk_size: tuple[int, int] = (2048, 2048),
     do_round: bool = True,
+    save_variance: bool = False,
 ) -> None:
     """Reformat NetCDF DISP-S1 files into one NetCDF/Zarr stack.
 
@@ -129,6 +131,13 @@ def reformat_stack(
         Defaults to (2048, 2048).
     do_round : bool
         If True, rounds mantissa bits of floating point rasters to compress the data.
+    save_variance : bool
+        If True, write `displacement_variance` and, when available,
+        `short_wavelength_displacement_variance` along the time dimension.
+        Each value is the spatial population variance in square meters of the
+        corresponding output raster after optional rounding. Nonfinite pixels
+        are ignored.
+        A single valid pixel gives zero and an empty epoch gives NaN.
 
     """
     start_time = time.time()
@@ -310,6 +319,7 @@ def reformat_stack(
         process_chunk_size=process_chunk_size,
         shard_factors=shard_factors,
         do_round=do_round,
+        save_variance=save_variance,
     )
     print(f"Wrote displacement at {time.time() - start_time:.1f}s")
     if str(DisplacementDataset.SHORT_WAVELENGTH) in ds.data_vars:
@@ -323,6 +333,7 @@ def reformat_stack(
             process_chunk_size=process_chunk_size,
             shard_factors=shard_factors,
             do_round=do_round,
+            save_variance=save_variance,
         )
         print(f"Wrote short_wavelength_displacement at {time.time() - start_time:.1f}s")
 
@@ -363,6 +374,7 @@ def _write_rebased_stack(
     process_chunk_size: tuple[int, int] = (2048, 2048),
     shard_factors: tuple[int, int, int] = (1, 4, 4),
     nan_policy: str | NaNPolicy = NaNPolicy.propagate,
+    save_variance: bool = False,
 ) -> None:
     da_displacement = ds[str(data_var)]
 
@@ -428,6 +440,19 @@ def _write_rebased_stack(
     da_disp_referenced.attrs.update(ds[data_var].attrs)
 
     ds_disp = da_disp_referenced.to_dataset(name=str(data_var))
+    if save_variance:
+        # Rebasing uses the full time axis. Reduce a few epochs at a time
+        # and mask empty scenes to avoid a division by zero in nanvar.
+        raster = da_disp_referenced.chunk({"time": out_chunks[0]})
+        variance = da.ma.masked_invalid(raster.data).var(
+            axis=raster.get_axis_num(("y", "x")), dtype=np.float64
+        )
+        ds_disp[f"{data_var}_variance"] = (
+            "time",
+            da.ma.filled(variance, np.nan),
+            {"units": "m2", "long_name": f"Spatial variance of {data_var}"},
+        )
+
     if out_format == "zarr":
         encoding = _get_zarr_encoding(ds_disp, out_chunks, shard_factors=shard_factors)
         ds_disp.chunk(out_shard_dict).to_zarr(

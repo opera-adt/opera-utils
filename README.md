@@ -123,6 +123,13 @@ products = search.get_products(frame_id=9154)
 stack = DispProductStack(products)
 ```
 
+### Save displacement variance by epoch
+
+Pass `--save-variance` to `opera-utils disp-s1-reformat` or set `save_variance=True` in `reformat_stack`.
+The NetCDF or Zarr output then includes `displacement_variance(time)` and, if the short-wavelength layer is present, `short_wavelength_displacement_variance(time)`.
+Each value is the population variance in m² across finite pixels in that epoch's output raster.
+You can read the time series without loading the rasters again.
+
 ## Setup for Developers
 
 To contribute to the development of `opera-utils`, you can fork the repository and install the package in development mode.

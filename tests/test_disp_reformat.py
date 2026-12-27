@@ -5,7 +5,12 @@ import pytest
 import xarray as xr
 
 from opera_utils.disp import reformat_stack
-from opera_utils.disp._reformat import QUALITY_DATASETS, combine_quality_masks
+from opera_utils.disp._enums import QualityDataset
+from opera_utils.disp._reformat import (
+    QUALITY_DATASETS,
+    _write_rebased_stack,
+    combine_quality_masks,
+)
 
 # UserWarning: Consolidated metadata is currently not part in the Zarr format 3 specification.
 # zarr/api/asynchronous.py:203: UserWarning: Consolidated metadata is currently not
@@ -41,6 +46,7 @@ class TestReformatStack:
             assert ds_name in ds_stack_zarr.data_vars
 
         assert ds_stack_zarr.displacement.units == "meters"
+        assert "displacement_variance" not in ds_stack_zarr
 
     @pytest.fixture(scope="class")
     def ds_stack_netcdf(self, tmp_path_factory):
@@ -61,6 +67,7 @@ class TestReformatStack:
             assert ds_name in ds_stack_netcdf.data_vars
 
         assert ds_stack_netcdf.displacement.units == "meters"
+        assert "displacement_variance" not in ds_stack_netcdf
 
     @pytest.mark.skipif(
         SKIP_TESTS, reason=f"No DISP-S1 input files found in {INPUT_DISP_S1_DIR}"
@@ -81,6 +88,44 @@ class TestReformatStack:
                 np.testing.assert_allclose(
                     ds_stack_netcdf[ds_name], ds_stack_zarr[ds_name], rtol=rtol
                 )
+
+
+@pytest.mark.parametrize("out_format", ["h5netcdf", "zarr"])
+def test_displacement_variance(tmp_path, out_format):
+    """Compute one variance per output epoch across spatial chunk boundaries."""
+    times = np.array(["2020-01-01", "2020-01-02", "2020-01-03"], dtype="datetime64[ns]")
+    dims = ("time", "y", "x")
+    values = np.arange(12, dtype=np.float32).reshape(3, 2, 2) / 3
+    mask = np.array([[[1, 1], [0, 1]], [[0, 1], [0, 0]], [[0, 0], [0, 0]]])
+    ds = xr.Dataset(
+        {
+            "displacement": (dims, values, {"units": "meters"}),
+            "recommended_mask": (dims, mask),
+        },
+        coords={"time": times, "x": [0, 1], "y": [0, 1], "spatial_ref": 0},
+    )
+    output = tmp_path / "result"
+    _write_rebased_stack(
+        ds,
+        output,
+        out_chunks=(1, 1, 1),
+        reference_datetimes=[times[0]] * len(times),
+        out_format=out_format,
+        quality_datasets=[QualityDataset.RECOMMENDED_MASK],
+        quality_thresholds=[0.5],
+        process_chunk_size=(1, 1),
+        shard_factors=(1, 1, 1),
+        save_variance=True,
+    )
+    kwargs = {"consolidated": False} if out_format == "zarr" else {}
+    with xr.open_dataset(output, engine=out_format, **kwargs) as result:
+        variance = result.displacement_variance
+        assert variance.dims == ("time",)
+        assert variance.attrs["units"] == "m2"
+        first = result.displacement.isel(time=0).values.astype(np.float64)
+        assert np.isnan(first[1, 0])
+        expected = np.nanvar(first)
+        np.testing.assert_allclose(variance.values, [expected, 0.0, np.nan])
 
 
 def test_combine_quality_masks_logical_or():
