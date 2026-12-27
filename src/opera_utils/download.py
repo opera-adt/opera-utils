@@ -72,6 +72,25 @@ class RTCStaticLayers(str, Enum):
 DatetimeInput = Union[datetime.datetime, str, None]
 
 
+def _check_burst_coverage(
+    normalized_burst_ids: Sequence[str], results: ASFSearchResults
+) -> None:
+    """Require at least one ASF result for every requested burst before downloading."""
+    msg = f"Found {len(results)} results"
+    if len(results) == 0:
+        raise ValueError(msg)
+    found = {
+        normalize_burst_id(r.properties["operaBurstID"])
+        for r in results
+        if r.properties.get("operaBurstID")
+    }
+    missing = sorted(set(normalized_burst_ids) - found)
+    if missing:
+        msg = f"No ASF results for burst IDs: {', '.join(missing)}"
+        raise ValueError(msg)
+    logger.info(msg)
+
+
 def download_rtc_static_layers(
     burst_ids: Sequence[str],
     output_dir: PathOrStr,
@@ -98,6 +117,11 @@ def download_rtc_static_layers(
     list[Path]
         Locations to saved raster files.
 
+    Raises
+    ------
+    ValueError
+        If ASF returns no products for one or more requested burst IDs.
+
     """
     _raise_asf_search_error()
     selected_layers = [RTCStaticLayers(layer) for layer in layers]
@@ -109,10 +133,7 @@ def download_rtc_static_layers(
         dataset=asf.DATASET.OPERA_S1,
     )
 
-    msg = f"Found {len(results)} results"
-    if len(results) == 0:
-        raise ValueError(msg)
-    logger.info(msg)
+    _check_burst_coverage(normalized_burst_ids, results)
 
     session = _get_auth_session()
     # Note: RTC Static must be slightly different since there's more than one 'url'
@@ -167,6 +188,11 @@ def download_cslc_static_layers(
     -------
     list[Path]
         Locations to saved raster files.
+
+    Raises
+    ------
+    ValueError
+        If ASF returns no products for one or more requested burst IDs.
 
     """
     return _download_for_burst_ids(
@@ -361,6 +387,11 @@ def download_cslcs(
     list[Path]
         Locations to saved raster files.
 
+    Raises
+    ------
+    ValueError
+        If ASF returns no products for one or more requested burst IDs.
+
     """
     return _download_for_burst_ids(
         burst_ids=burst_ids,
@@ -400,6 +431,11 @@ def download_rtcs(
     -------
     list[Path]
         Locations to saved raster files.
+
+    Raises
+    ------
+    ValueError
+        If ASF returns no products for one or more requested burst IDs.
 
     """
     return _download_for_burst_ids(
@@ -488,8 +524,9 @@ def _download_for_burst_ids(
     logger.info(
         f"Searching {len(burst_ids)} bursts, {product=} (Dates: {start} to {end})"
     )
+    normalized_burst_ids = list(map(normalize_burst_id, burst_ids))
     results = asf.search(
-        operaBurstID=list(map(normalize_burst_id, burst_ids)),
+        operaBurstID=normalized_burst_ids,
         processingLevel=product.value,
         start=start,
         end=end,
@@ -499,10 +536,7 @@ def _download_for_burst_ids(
         logger.debug(f"Found {len(results)} total results before deduping pgeVersion")
         results = filter_results_by_date_and_version(results)
 
-    msg = f"Found {len(results)} results"
-    if len(results) == 0:
-        raise ValueError(msg)
-    logger.info(msg)
+    _check_burst_coverage(normalized_burst_ids, results)
     session = _get_auth_session()
     urls = get_urls(results)
     if filter_for_missing_data:
