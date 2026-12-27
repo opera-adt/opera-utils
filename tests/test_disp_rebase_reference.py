@@ -1,9 +1,17 @@
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import Mock
 
+import h5py
+import numpy as np
 import pytest
 import rasterio as rio
 
-from opera_utils.disp.rebase_reference import QUALITY_DATASETS, main
+from opera_utils.disp.rebase_reference import (
+    QUALITY_DATASETS,
+    extract_quality_layers,
+    main,
+)
 
 # UserWarning: Consolidated metadata is currently not part in the Zarr format 3 specification.
 # zarr/api/asynchronous.py:203: UserWarning: Consolidated metadata is currently not
@@ -17,6 +25,35 @@ pytestmark = pytest.mark.filterwarnings(
 
 INPUT_DISP_S1_DIR = Path(__file__).parent / "data" / "subsets-new-orleans-small"
 SKIP_TESTS = len(list(INPUT_DISP_S1_DIR.glob("*.nc"))) == 0
+
+
+@pytest.mark.parametrize("mean_type", ["arithmetic", "harmonic"])
+@pytest.mark.parametrize("dataset", ["persistent_scatterer_mask", "recommended_mask"])
+def test_average_uint8_excludes_nodata(tmp_path, mean_type, dataset):
+    files = [tmp_path / "first.nc", tmp_path / "second.nc"]
+    for path, row in zip(files, [[255, 1, 255, 0, 0], [255, 255, 1, 255, 1]]):
+        with h5py.File(path, "w") as hf:
+            hf.create_dataset(dataset, data=[row], dtype="uint8", fillvalue=255)
+
+    dates = [datetime(2024, 1, day) for day in (1, 2, 3)]
+    stack = Mock(filenames=files, ifg_date_pairs=list(zip(dates, dates[1:])))
+    stack.get_rasterio_profile.return_value = {
+        "width": 5,
+        "height": 1,
+        "dtype": "float32",
+        "transform": rio.transform.from_origin(10, 10, 1, 1),
+    }
+    extract_quality_layers(
+        tmp_path, stack, dataset, mean_type=mean_type, make_overviews=False
+    )
+
+    with rio.open(tmp_path / f"average_{dataset}.tif") as src:
+        assert np.isnan(src.nodata)
+        mixed = 0.5 if mean_type == "arithmetic" else 0.0
+        np.testing.assert_equal(src.read(1), [[np.nan, 1, 1, 0, mixed]])
+    with rio.open(tmp_path / f"{dataset}_20240101_20240102.tif") as src:
+        assert src.nodata == 255
+        np.testing.assert_equal(src.read(1), [[255, 1, 255, 0, 0]])
 
 
 @pytest.mark.skipif(
