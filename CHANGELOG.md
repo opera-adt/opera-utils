@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased](https://github.com/opera-adt/opera-utils/compare/v0.23.0...HEAD)
 
+### Added
+
+- Add `--save-variance` to `disp-s1-reformat` to store the spatial variance of each displacement epoch.
+
 ## [0.23.0](https://github.com/opera-adt/opera-utils/compare/v0.22.1...v0.23.0) - 2025-06-16
 
 ### Added
