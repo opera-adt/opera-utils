@@ -14,9 +14,9 @@ from opera_utils.disp.rebase_reference import rebase
 def product(tmp_path, monkeypatch):
     # Avoid fetching the frame database for a synthetic product.
     monkeypatch.setattr(DispProduct, "epsg", 32610)
-    path = tmp_path / (
-        "OPERA_L3_DISP-S1_IW_F11116_VV_20160705T140755Z_"
-        "20160729T140756Z_v1.0_20250318T222753Z.nc"
+    path = (
+        tmp_path
+        / "OPERA_L3_DISP-S1_IW_F11116_VV_20160705T140755Z_20160729T140756Z_v1.0_20250318T222753Z.nc"
     )
     with h5py.File(path, "w") as hf:
         hf["x"] = [499815, 499845, 499875]
