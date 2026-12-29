@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import multiprocessing
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_EXCEPTION, Future, ProcessPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -65,7 +65,9 @@ def rebase(
     output_dir: Path | str,
     nc_files: Sequence[Path | str],
     dataset: DisplacementDataset = DisplacementDataset.DISPLACEMENT,
-    mask_dataset: QualityDataset | None = QualityDataset.RECOMMENDED_MASK,
+    mask_dataset: QualityDataset | Callable[[Path], np.ndarray] | None = (
+        QualityDataset.RECOMMENDED_MASK
+    ),
     apply_solid_earth_corrections: bool = True,
     apply_ionospheric_corrections: bool = True,
     nan_policy: str | NaNPolicy = NaNPolicy.propagate,
@@ -87,9 +89,18 @@ def rebase(
         for a reference_date -> secondary_date interferogram.
     dataset : DisplacementDataset
         Name of HDF5 dataset within product to convert.
-    mask_dataset : QualityDataset | None
-        Name of HDF5 dataset within product to use as a mask.
-        If None, no masking is performed.
+    mask_dataset : QualityDataset, callable or None
+        Use a quality dataset as the mask, or pass a function that takes each
+        product path and returns a boolean array at the original resolution.
+        True keeps a pixel. A function replaces the default mask, so it can
+        combine several layers, for example::
+
+            def good_pixels(path):
+                with h5py.File(path, "r") as hf:
+                    residuals = hf["timeseries_inversion_residuals"][()]
+                    return (hf["recommended_mask"][()] == 1) & (residuals < 0.3)
+
+        Set to None to disable masking.
     apply_solid_earth_corrections : bool
         Apply solid earth tide correction to the data.
         Default is True.
@@ -179,7 +190,7 @@ def rebase(
             dset_name=str(mask_dataset),
             nodata=255,
         )
-        if mask_dataset is not None
+        if mask_dataset is not None and not callable(mask_dataset)
         else None
     )
 
@@ -200,7 +211,13 @@ def rebase(
             current_displacement -= r[idx]
 
         # Apply mask if needed
-        if mask_reader is not None:
+        if callable(mask_dataset):
+            mask = np.asanyarray(mask_dataset(Path(nc_files[idx])))
+            if mask.dtype != bool or mask.shape != shape:
+                msg = f"Expected a boolean mask of shape {shape} for {nc_files[idx]}"
+                raise ValueError(msg)
+            current_displacement[~np.ma.filled(mask, False)] = np.nan
+        elif mask_reader is not None:
             cur_good_mask[:] = mask_reader[idx].astype(bool)
             current_displacement[~cur_good_mask] = np.nan
 
